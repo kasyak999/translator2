@@ -1,4 +1,4 @@
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtCore, QtWidgets, QtGui
 from deep_translator import GoogleTranslator
 import asyncio
 from qasync import QEventLoop, asyncSlot
@@ -15,14 +15,19 @@ class MyWidget(QtWidgets.QWidget):
         self.setWindowTitle(base_title)
         self.text = QtWidgets.QLabel(
             f"<b>{base_title}</b>", alignment=QtCore.Qt.AlignCenter)
+        size_text = 18
 
         self.textedit_ru = QtWidgets.QTextEdit()
+        self.textedit_ru.setFont(
+            QtGui.QFont(self.textedit_ru.font().family(), size_text))
         self.textedit_ru.setPlaceholderText(
             'Введите русский текст для перевода...')
         button_clear_ru = QtWidgets.QPushButton("Очистить")
         button_v_ru = QtWidgets.QPushButton("Вставить из буфера")
 
         self.textedit_en = QtWidgets.QTextEdit()
+        self.textedit_en.setFont(
+            QtGui.QFont(self.textedit_en.font().family(), size_text))
         self.textedit_en.setPlaceholderText(
             'Введите английский текст для перевода...')
         button_clear_en = QtWidgets.QPushButton("Очистить")
@@ -63,8 +68,14 @@ class MyWidget(QtWidgets.QWidget):
         self.button_clear.clicked.connect(self.clear_text)
         self.button_exit.clicked.connect(self.exit)
 
-        button_clear_ru.clicked.connect(lambda x: self.textedit_ru.clear())
-        button_clear_en.clicked.connect(lambda x: self.textedit_en.clear())
+        button_clear_ru.clicked.connect(
+            lambda x: (
+                self.textedit_ru.clear(),
+                self.textedit_ru.setStyleSheet("")))
+        button_clear_en.clicked.connect(
+            lambda x: (
+                self.textedit_en.clear(),
+                self.textedit_en.setStyleSheet("")))
         button_v_ru.clicked.connect(
             lambda: self.textedit_ru.setText(
                 QtWidgets.QApplication.clipboard().text()))
@@ -77,24 +88,39 @@ class MyWidget(QtWidgets.QWidget):
         """Обработка введеных данных"""
         text_ru = self.textedit_ru.toPlainText().strip()
         text_en = self.textedit_en.toPlainText().strip()
+        self.button.setEnabled(False)
 
-        if text_ru and text_en:
+        try:
+            if text_ru and text_en:
+                self.text_info.setText(
+                    '<font color=red>Введите текст только в одно из полей</font>')
+            elif len(text_ru) > 4000 or len(text_en) > 4000:
+                self.text_info.setText(
+                    '<font color=red>Текст слишком длинный, '
+                    'не более 4000 символов. '
+                    f'Сейчас: {len(text_en) or len(text_ru)}</font>')
+            elif text_ru:
+                self.text_info.setText('Перевод с ru на en')
+                self.textedit_en.setText(
+                    await asyncio.to_thread(translation, text_ru, 'ru'))
+                self.textedit_en.setStyleSheet(
+                    "QTextEdit { border: 2px solid #2ecc71; border-radius: 4px; }")
+                self.textedit_ru.setStyleSheet("")
+            elif text_en:
+                self.text_info.setText('Перевод с en на ru')
+                self.textedit_ru.setText(
+                    await asyncio.to_thread(translation, text_en, 'en'))
+                self.textedit_ru.setStyleSheet(
+                    "QTextEdit { border: 2px solid #2ecc71; border-radius: 4px; }")
+                self.textedit_en.setStyleSheet("")
+            else:
+                self.text_info.setText(
+                    '<font color=red>Введите текст для перевода</font>')
+        except Exception as e:
             self.text_info.setText(
-                '<font color=red>Введите текст только в одно из полей</font>')
-        elif len(text_ru) > 4000 or len(text_en) > 4000:
-            self.text_info.setText(
-                '<font color=red>Текст слишком длинный, '
-                'не более 4000 символов. '
-                f'Сейчас: {len(text_en) or len(text_ru)}</font>')
-        elif text_ru:
-            self.text_info.setText('Перевод с русского на английский')
-            self.textedit_en.setText(translation(text_ru))
-        elif text_en:
-            self.text_info.setText('Перевод с английского на русский')
-            self.textedit_ru.setText(translation(text_en, 'en'))
-        else:
-            self.text_info.setText(
-                '<font color=red>Введите текст для перевода</font>')
+                f'<font color=red>Ошибка сети: {str(e)}</font>')
+        finally:
+            self.button.setEnabled(True)
 
     @QtCore.Slot()
     def clear_text(self):
@@ -102,6 +128,9 @@ class MyWidget(QtWidgets.QWidget):
         self.textedit_ru.clear()
         self.textedit_en.clear()
         self.text_info.clear()
+        # Сбрасываем стили рамок к системным (по умолчанию)
+        self.textedit_ru.setStyleSheet("")
+        self.textedit_en.setStyleSheet("")
 
     @QtCore.Slot()
     def exit(self):
