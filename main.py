@@ -15,7 +15,7 @@ class MyWidget(QtWidgets.QWidget):
         self.setWindowTitle(base_title)
         self.text = QtWidgets.QLabel(
             f"<b>{base_title}</b>", alignment=QtCore.Qt.AlignCenter)
-        size_text = 18
+        size_text = 16
 
         self.textedit_ru = QtWidgets.QTextEdit()
         self.textedit_ru.setFont(
